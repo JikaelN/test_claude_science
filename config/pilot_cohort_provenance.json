@@ -1,0 +1,27 @@
+{
+  "cohort_size": 60,
+  "generated_at_utc": "2026-08-05T13:23:24.478635+00:00",
+  "sha256": "a5e801a0bcc863901aad42175688fce568f1ce0c0f6d32a9db5047751907aa3f",
+  "strata": {
+    "healthy_blood_benchmark": 40,
+    "blacklist_drug_toxin": 8,
+    "ambiguous_lipid_pool": 5,
+    "evidence_added_candidate": 5,
+    "low_prior_nutrient": 2
+  },
+  "source_worklist": "human_gem_prior_agent_worklist.tsv (Human-GEM v2.0.0, commit 635f533152dc)",
+  "selection_notes": {
+    "benchmark_size": "The vendored HEALTHY_BLOOD_BENCHMARK holds 40 compounds (10 high / 15 medium / 15 low), not the 30 stated in plan section 17.",
+    "gem_name_fallback": "Phosphoenolpyruvate and Cardiolipin carry no benchmark alias in Human-GEM; they appear as 'PEP' (KEGG C00074) and 'CL pool' (CHEBI:28494). Matched via Human-GEM naming and flagged.",
+    "blacklist_selection": "Blacklist stratum selected by JOINING the policy TSV through the occurrence inventory to canonical keys (152/152 resolved), not by compound-name substring. An earlier name-pattern draft falsely tagged 4-hydroxybenzoate as a toxin via the substring 'benzo' - the exact name-based inference the plan forbids.",
+    "identity_gap": "Human-GEM v2.0.0 provides NO InChIKey (0/4165 worklist rows) and only 444/4165 legacy-format InChI strings. The plan's preferred InChIKey join must therefore be acquired from ChEBI/PubChem during identity resolution, not read from the model."
+  },
+  "identifier_coverage": {
+    "inchi": 5,
+    "hmdb_ids": 34,
+    "chebi_ids": 53,
+    "pubchem_ids": 45,
+    "kegg_ids": 53,
+    "lipidmaps_ids": 12
+  }
+}

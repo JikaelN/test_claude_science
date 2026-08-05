@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prior-agent-registry"
+version = "0.1.0"
+description = "Context-aware, agent-assisted metabolite evidence registry for Human-GEM priors"
+requires-python = ">=3.11"
+dependencies = [
+  # vendored RYC core
+  "cobra>=0.31,<0.32",
+  "numpy>=1.26,<3",
+  "pandas>=2,<3",
+  "python-libsbml>=5.20,<5.21",
+  "swiglpk>=5.0,<6",
+  # required by mediums.evidence_analysis (pandas Spearman correlation);
+  # missing from the handoff bundle's requirements.txt
+  "scipy>=1.11",
+  # registry additions
+  "pyarrow>=15",
+  "pyyaml>=6",
+  "jsonschema>=4.21",
+  "requests>=2.31",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8,<9",
+  "ruff>=0.11,<0.12",
+]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["mediums*", "gem*", "forward*", "prior_agent*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+ignore = ["E402"]

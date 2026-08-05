@@ -1,0 +1,290 @@
+# Field specification for the metabolite prior registry.
+#
+# One entry per extractable characteristic. This file is the contract between
+# the biological question and the machinery: a field's `providers` chain names
+# which sources may answer it and in what order, `evidence_axis` binds it to
+# the deterministic scorer in src/mediums/evidence_scoring.py, and
+# `extraction_prompt` is used ONLY when a literature provider must read prose.
+#
+# Design rules encoded here (see docs/prior_agent_plan.md sections 2 and 11):
+#   * Deterministic providers run before any LLM. A field whose deterministic
+#     providers answer it is never sent to an agent (`llm_policy: never`).
+#   * `answer_vocabulary` is closed for categorical fields. An extraction that
+#     returns a value outside it is rejected, not coerced.
+#   * `absence_means` states explicitly what an empty result licenses. No field
+#     may treat missing data as a negative observation.
+#   * `max_confidence` caps what any single provider tier can assert, so a
+#     weak source cannot produce a strong claim.
+
+schema_version: 2
+default_context:
+  species_taxid: 9606
+  organ: blood
+  state: healthy
+
+# Confidence ceilings by evidence directness (plan section 11).
+directness_factors:
+  direct_quantitative_exact_context: 1.00
+  direct_human_transport_exact_compound: 0.95
+  curated_database_with_primary_source: 0.90
+  direct_human_measurement_parent_context: 0.80
+  human_tissue_outside_context: 0.65
+  animal: 0.45
+  cell_line_only: 0.35
+  mechanistic_or_structural_inference: 0.25
+  llm_knowledge_no_source: 0.20
+
+fields:
+
+  # ---------------------------------------------------------------- identity
+  - id: chemical_identity
+    question: >-
+      Which exact chemical entity does this Human-GEM metabolite denote —
+      including stereochemistry, protonation, conjugation, and lipid species
+      resolution?
+    evidence_axis: identity
+    claim_types: [exact_external_identifier_mapping, parent_derivative_identity_relation,
+                  unresolved_or_contradictory_identity]
+    providers: [gem_identity, pubchem_identity, chebi_identity]
+    llm_policy: never
+    answer_vocabulary: [resolved_exact, resolved_parent, ambiguous, conflicting, unmapped]
+    absence_means: unmapped
+    gates:
+      # Nothing downstream may run on an unresolved identity.
+      blocks_biological_claims_when: [ambiguous, conflicting, unmapped]
+    max_confidence: 1.00
+    notes: >-
+      InChIKey is the preferred join. A first-block-only InChIKey match is
+      `resolved_parent` at best, never `resolved_exact`, because it discards
+      stereochemistry and protonation.
+
+  # ------------------------------------------------------- molecular size
+  - id: molecular_size
+    question: How large is the molecule, and what are its permeability-relevant descriptors?
+    evidence_axis: cell_entry
+    claim_types: [passive_permeability]
+    providers: [pubchem_properties, gem_identity]
+    llm_policy: never
+    numeric_fields:
+      - {name: molecular_weight, unit: g/mol}
+      - {name: heavy_atom_count, unit: count}
+      - {name: xlogp, unit: dimensionless}
+      - {name: tpsa, unit: angstrom^2}
+      - {name: hbond_donor_count, unit: count}
+      - {name: hbond_acceptor_count, unit: count}
+      - {name: rotatable_bond_count, unit: count}
+      - {name: formal_charge, unit: e}
+    absence_means: not_found
+    max_confidence: 0.90
+    notes: >-
+      Descriptors support a permeability *hypothesis* only. They never
+      establish carrier-mediated transport, and a favourable logP is not
+      evidence that a transporter exists.
+
+  # ------------------------------------------ extracellular availability
+  - id: extracellular_presence
+    question: >-
+      Is this exact entity measured in the requested extracellular fluid
+      (plasma/serum/whole blood/CSF/urine) of healthy humans?
+    evidence_axis: extracellular_availability
+    claim_types: [healthy_fluid_presence_or_nondetection, tissue_or_interstitial_presence]
+    providers: [hmdb_biospecimen, metabolomics_workbench, literature]
+    llm_policy: gap_only
+    answer_vocabulary: [observed_positive, observed_negative, not_found, not_applicable,
+                        not_queried, failed]
+    absence_means: not_found
+    max_confidence: 1.00
+    extraction_prompt: >-
+      Decide whether the source reports measuring THIS EXACT compound in the
+      named biological fluid of human subjects. Report the biospecimen exactly
+      as the source names it. Detection in one cohort is not universal
+      availability: record the cohort and detection frequency if given. If the
+      source reports an explicit non-detection (searched for and not found),
+      that is observed_negative; if the source simply does not mention the
+      compound, that is not_found. Never infer presence in blood from presence
+      in urine, tissue, or another species.
+
+  # --------------------------------------------------- normal concentration
+  - id: normal_concentration
+    question: What is the normal (healthy-reference) concentration of this entity in the fluid?
+    evidence_axis: extracellular_availability
+    claim_types: [quantitative_normal_concentration, physiological_versus_pharmacological_concentration]
+    providers: [hmdb_concentration, metabolomics_workbench, literature]
+    llm_policy: gap_only
+    numeric_fields:
+      - {name: measured_value, unit: as_reported}
+      - {name: reference_low, unit: as_reported}
+      - {name: reference_high, unit: as_reported}
+    require_fields: [value_unit, biospecimen, sample_count]
+    absence_means: not_found
+    max_confidence: 1.00
+    extraction_prompt: >-
+      Extract the concentration EXACTLY as reported, in the source's own units.
+      Do not convert units. Do not average across studies. Record biospecimen,
+      subject group (healthy/patient), age/sex if stated, sample count, and the
+      analytical method. If the value is a detection limit, a range, or an
+      estimate rather than a measurement, say so in chemical_form_reported and
+      lower extraction_confidence. Distinguish physiological ranges from
+      pharmacological or supplemented levels.
+    notes: >-
+      Unit normalisation is a separate deterministic step with recorded
+      provenance (normalized_value / normalization_method), never done by the
+      extracting agent.
+
+  # ------------------------------------------------------- exogenous / role
+  - id: exogenous_type
+    question: >-
+      Is the compound endogenous, or exogenous — and if exogenous, of what
+      type: drug, toxin, pollutant, pesticide, food component, or carcinogen?
+    evidence_axis: source_role
+    claim_types: [drug_or_pharmaceutical_role, toxin_pollutant_pesticide_carcinogen,
+                  dietary_occurrence_and_oral_exposure, essential_nutrient_or_vitamin_role,
+                  endogenous_synthesis_or_degradation]
+    providers: [chebi_roles, pubchem_safety, chembl_drug, literature]
+    llm_policy: gap_only
+    answer_vocabulary: [endogenous, nutrient, vitamin, cofactor, drug, drug_metabolite,
+                        toxin, pollutant, pesticide, carcinogen, food_component,
+                        xenobiotic_other, unknown]
+    multi_valued: true
+    absence_means: not_found
+    max_confidence: 0.90
+    extraction_prompt: >-
+      Classify using only what the source asserts. A compound may hold several
+      roles at once (an endogenous metabolite can also be an administered
+      drug) — return all supported roles rather than choosing one. Keep the
+      source's own wording in supporting_text. Do not infer toxicity from
+      structural similarity to a toxin.
+    notes: >-
+      Availability and safety are separate axes: a detected xenobiotic is
+      present in blood while remaining an undesirable nutrient source.
+
+  # ------------------------------------------------------------ safety gate
+  - id: safety_classification
+    question: Does the compound carry a hazard classification that should gate its use as a nutrient source?
+    evidence_axis: safety
+    claim_types: [toxin_pollutant_pesticide_carcinogen]
+    providers: [pubchem_safety, chebi_roles]
+    llm_policy: never
+    answer_vocabulary: [no_hazard_reported, irritant, acute_toxic, health_hazard,
+                        environmental_hazard, carcinogen, unknown]
+    multi_valued: true
+    absence_means: not_found
+    max_confidence: 0.90
+    gates:
+      # A hard exclusion is a reviewed policy decision, never an agent output.
+      requires_human_review: true
+      may_not_be_set_by: [llm_knowledge, literature]
+    notes: >-
+      GHS classifications describe handling hazard of the pure substance, not
+      physiological risk at circulating concentrations. They inform review;
+      they do not by themselves blacklist a metabolite.
+
+  # ------------------------------------------------------- transporters
+  - id: transporter_substrate
+    question: Is this exact entity a substrate of a known human transport protein?
+    evidence_axis: cell_entry
+    claim_types: [transporter_substrate_relationship, direct_cellular_uptake,
+                  direct_secretion_or_excretion, passive_permeability]
+    providers: [gem_transport, rhea_transport, uniprot_transport, hmdb_protein, literature]
+    llm_policy: gap_only
+    answer_vocabulary: [observed_positive, observed_negative, not_found, not_queried, failed]
+    absence_means: not_found
+    max_confidence: 0.95
+    extraction_prompt: >-
+      Report a substrate relationship only when the source tests or curates
+      THIS compound against a NAMED transport protein. Generic "transporter
+      activity", membership in a transporter family, or transport of a related
+      compound is not evidence for this substrate. Record transport_mode,
+      direction, membrane side, and the assay system (human tissue, human cell
+      line, animal, heterologous expression) — the assay system sets the
+      directness factor.
+    notes: >-
+      GEM transport reactions establish MODEL representation, not physiology.
+      They are recorded on the model_representation axis as well, and must not
+      be double-counted as independent biological evidence.
+
+  # ------------------------------------------------- transporter expression
+  - id: transporter_expression
+    question: >-
+      In which organs, tissues, or cell types are the mapped transporter genes
+      for this metabolite expressed?
+    evidence_axis: cell_entry
+    claim_types: [transporter_tissue_cell_expression]
+    providers: [hpa_expression, gtex_expression]
+    llm_policy: never
+    numeric_fields:
+      - {name: expression_ntpm, unit: nTPM}
+    absence_means: not_queried
+    max_confidence: 0.65
+    modifier_only: true
+    gates:
+      # Expression scales confidence in an EXISTING substrate claim.
+      requires_supporting_claim: transporter_substrate
+      not_applicable_contexts: [blood, serum, plasma]
+    notes: >-
+      Expression cannot establish a substrate relationship on its own; with no
+      substrate claim to modify it contributes nothing. Fluid contexts have no
+      tissue expression and are marked not_applicable, matching the vendored
+      HPA provider's behaviour.
+
+  # ------------------------------------------------------ disease modulation
+  - id: disease_modulation
+    question: >-
+      Does the availability or concentration of this entity change in a named
+      disease or cancer relative to healthy controls?
+    evidence_axis: extracellular_availability
+    claim_types: [disease_associated_concentration_or_detection_change]
+    providers: [hmdb_disease, metabolomics_workbench, literature]
+    llm_policy: gap_only
+    answer_vocabulary: [increased, decreased, unchanged, variable, not_found,
+                        not_queried, failed]
+    require_fields: [disease_name, effect_direction]
+    absence_means: not_found
+    max_confidence: 1.00
+    extraction_prompt: >-
+      Record the disease exactly as named, with subtype and stage when given,
+      and the direction of change with effect size, uncertainty, and p-value if
+      reported. State the comparison group. Disease evidence stays in the
+      disease context: never report it as evidence about healthy physiology.
+    gates:
+      # Enforces plan acceptance criterion: no disease -> healthy leakage.
+      no_context_transfer_to: [healthy]
+
+  # ------------------------------------------- model representation (GEM)
+  - id: model_representation
+    question: How is this entity represented in Human-GEM — native exchange, transport path, pool, or internal only?
+    evidence_axis: model_representation
+    claim_types: [native_gem_exchange_representation, gem_transport_path_representation,
+                  internal_producibility, artificial_pool_gateway_representation]
+    providers: [gem_identity, gem_transport]
+    llm_policy: never
+    answer_vocabulary: [native_exchange, same_identity_transport, other_transport_associated,
+                        internal, artificial_pool]
+    absence_means: not_applicable
+    max_confidence: 1.00
+    notes: >-
+      Authoritative and deterministic: read from the pinned SBML. Never
+      overwritten by an agent, per plan section 2.
+
+# Provider registry: tier ordering, what each may assert, and its ceiling.
+providers:
+  gem_identity:        {tier: 0, kind: deterministic, source: pinned_sbml, max_confidence: 1.00}
+  gem_transport:       {tier: 0, kind: deterministic, source: pinned_sbml, max_confidence: 1.00}
+  hmdb_biospecimen:    {tier: 1, kind: deterministic, source: hmdb_xml, max_confidence: 0.90}
+  hmdb_concentration:  {tier: 1, kind: deterministic, source: hmdb_xml, max_confidence: 0.90}
+  hmdb_disease:        {tier: 1, kind: deterministic, source: hmdb_xml, max_confidence: 0.90}
+  hmdb_protein:        {tier: 1, kind: deterministic, source: hmdb_xml, max_confidence: 0.90}
+  chebi_identity:      {tier: 1, kind: deterministic, source: chebi_api, max_confidence: 0.90}
+  chebi_roles:         {tier: 1, kind: deterministic, source: chebi_api, max_confidence: 0.90}
+  pubchem_identity:    {tier: 1, kind: deterministic, source: pubchem_api, max_confidence: 0.90}
+  pubchem_properties:  {tier: 1, kind: deterministic, source: pubchem_api, max_confidence: 0.90}
+  pubchem_safety:      {tier: 1, kind: deterministic, source: pubchem_api, max_confidence: 0.90}
+  metabolomics_workbench: {tier: 1, kind: deterministic, source: mw_rest, max_confidence: 0.90}
+  rhea_transport:      {tier: 2, kind: deterministic, source: rhea_api, max_confidence: 0.90}
+  uniprot_transport:   {tier: 2, kind: deterministic, source: uniprot_api, max_confidence: 0.90}
+  hpa_expression:      {tier: 2, kind: deterministic, source: hpa_api, max_confidence: 0.65}
+  gtex_expression:     {tier: 2, kind: deterministic, source: gtex_api, max_confidence: 0.65}
+  chembl_drug:         {tier: 2, kind: deterministic, source: chembl_api, max_confidence: 0.90}
+  literature:          {tier: 3, kind: llm_extraction, source: pubmed_europepmc, max_confidence: 1.00}
+  llm_knowledge:       {tier: 4, kind: llm_knowledge, source: model_weights, max_confidence: 0.20,
+                        requires_review: true, contributes_to_safety_gate: false}

@@ -1,0 +1,26 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Licensed or large pinned inputs: never committed. Reproduce from
+# metadata/snapshot_manifest.json (see docs/database_requirements.yaml).
+# HMDB in particular is redistribution-restricted.
+data/
+cache/
+results/
+
+# Generated build products of the vendored core
+mediums/human-gem/exchange_evidence/*_static.tsv
+mediums/human-gem/exchange_evidence/*_ranked.tsv
+mediums/human-gem/exchange_evidence/*_inventory.tsv
+mediums/human-gem/exchange_evidence/*_worklist.tsv
+mediums/human-gem/exchange_evidence/*_summary.json
+mediums/human-gem/exchange_evidence/*_summary.md
+
+# Registry outputs: regenerate with scripts/run_pilot.py
+registry/raw/
+registry/cache/
+registry/processed/
+registry/review/

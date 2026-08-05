@@ -1,0 +1,237 @@
+schema_version: 1
+bundle_root: "."
+policy:
+  copy_downloaded_databases_into_bundle: false
+  pin_every_snapshot: true
+  required_snapshot_metadata:
+    - provider
+    - release_or_commit
+    - retrieval_date
+    - source_url
+    - license_or_terms_url
+    - byte_size
+    - sha256
+
+local_snapshots:
+  - id: human_gem_sbml
+    required: true
+    priority: core
+    local_path: data/Human-GEM.xml
+    provider: Human-GEM
+    official_source: https://github.com/SysBioChalmers/Human-GEM
+    direct_source: https://raw.githubusercontent.com/SysBioChalmers/Human-GEM/main/model/Human-GEM.xml
+    pin: release tag or commit SHA
+    used_by:
+      - scripts/build_exchange_evidence_registry.py
+      - scripts/build_prior_agent_inventory.py
+    notes: The authoritative model for reaction, metabolite, GPR, exchange, transport, and compartment facts.
+
+  - id: human_gem_metabolites
+    required: true
+    priority: core
+    local_path: data/metabolites.tsv
+    provider: Human-GEM
+    official_source: https://github.com/SysBioChalmers/Human-GEM/tree/main/model
+    direct_source: https://raw.githubusercontent.com/SysBioChalmers/Human-GEM/main/model/metabolites.tsv
+    pin: same release or commit as human_gem_sbml
+    expected_fields:
+      - mets
+      - metNames
+      - metFormulas
+      - metCharges
+      - inchis
+      - metHMDBID
+      - metChEBIID
+      - metKEGGID
+      - metPubChemID
+    notes: Exact columns vary by Human-GEM release; the parser tolerates missing optional identifiers.
+
+  - id: human_gem_reactions
+    required: false
+    priority: recommended
+    local_path: data/reactions.tsv
+    provider: Human-GEM
+    official_source: https://github.com/SysBioChalmers/Human-GEM/tree/main/model
+    direct_source: https://raw.githubusercontent.com/SysBioChalmers/Human-GEM/main/model/reactions.tsv
+    pin: same release or commit as human_gem_sbml
+    notes: Not required by the current build path, but important for future reaction provenance and agent review.
+
+  - id: human_gem_genes
+    required: false
+    priority: strongly_recommended
+    local_path: data/genes.tsv
+    provider: Human-GEM
+    official_source: https://github.com/SysBioChalmers/Human-GEM/tree/main/model
+    direct_source: https://raw.githubusercontent.com/SysBioChalmers/Human-GEM/main/model/genes.tsv
+    pin: same release or commit as human_gem_sbml
+    expected_fields:
+      - genes
+      - geneENSTID
+      - geneENSPID
+      - geneUniProtID
+      - geneSymbols
+      - geneEntrezID
+      - geneAliases
+    notes: Required to resolve GEM transport genes robustly into Ensembl and UniProt identifiers for optional providers.
+
+  - id: human_gem_structure_mapping
+    required: false
+    priority: recommended
+    local_path: data/human_gem_data/modelCuration/metabolites_SMILES_Inchi.tsv
+    provider: Human-GEM
+    official_source: https://github.com/SysBioChalmers/Human-GEM/tree/main/modelCuration
+    direct_source: https://raw.githubusercontent.com/SysBioChalmers/Human-GEM/main/modelCuration/metabolites_SMILES_Inchi.tsv
+    pin: compatible Human-GEM release or commit
+    notes: Adds InChIKey support when it is not present in the main metabolite table.
+
+  - id: hmdb_full_metabolome
+    required: true
+    priority: core
+    local_path: data/metabolites/hmdb_metabolites/hmdb_metabolites.xml
+    provider: Human Metabolome Database
+    official_source: https://www.hmdb.ca/downloads
+    acquisition: manual download and extraction may require accepting HMDB terms
+    expected_format: HMDB metabolite XML export
+    pin: HMDB release identifier when supplied, retrieval date, and SHA-256
+    used_for:
+      - exact and synonym identity mapping
+      - biospecimen and tissue evidence
+      - normal and abnormal concentration records
+      - biological roles and origins
+      - transporter and protein associations
+    notes: Do not redistribute this file in the source bundle. Full builds should not silently substitute the serum subset.
+
+  - id: hmdb_serum_metabolome
+    required: false
+    priority: recommended
+    local_path: data/metabolites/serum_metabolites/serum_metabolites.xml
+    provider: Human Metabolome Database
+    official_source: https://www.hmdb.ca/downloads
+    acquisition: manual download and extraction may require accepting HMDB terms
+    expected_format: HMDB serum metabolite XML export
+    notes: Supplemental blood evidence and a limited fallback for development; not a replacement for the full metabolome in a production registry.
+
+  - id: chebi_ontology
+    required: false
+    priority: strongly_recommended
+    local_path: data/chebi/chebi.json
+    provider: ChEBI
+    official_source: https://www.ebi.ac.uk/chebi/downloads/
+    acquisition: download the full or core JSON release and preserve its release metadata
+    pin: release date and SHA-256
+    used_for:
+      - chemical role and class ancestry
+      - drug, toxin, pollutant, nutrient, cofactor, and conjugate evidence
+      - exact and parent identity relations
+    notes: Builds run without ChEBI but lose important safety and biological-role discrimination.
+
+  - id: hpa_tissue_consensus
+    required: false
+    priority: context_extension
+    local_path: cache/annotation_registry/raw/hpa/rna_tissue_consensus.tsv
+    accepted_legacy_path: cache/hpa/rna_tissue_consensus.tsv
+    provider: Human Protein Atlas
+    official_source: https://www.proteinatlas.org/about/download
+    expected_fields:
+      - Gene
+      - Tissue
+      - nTPM
+    pin: HPA release, retrieval date, and SHA-256
+    notes: Used only for organ/tissue contexts. Blood, serum, and plasma contexts are explicitly marked not applicable.
+
+  - id: uniprot_human_transport
+    required: false
+    priority: context_extension
+    local_path: cache/annotation_registry/raw/uniprot/uniprot_human.tsv
+    provider: UniProtKB
+    official_source: https://www.uniprot.org/help/api_queries
+    query: reviewed:true AND organism_id:9606
+    output_format: TSV
+    minimum_identifier_fields:
+      - Entry
+      - Ensembl
+    accepted_annotation_fields:
+      - Function [CC]
+      - Subcellular location [CC]
+      - Keywords
+      - Protein names
+    rest_field_hint:
+      - accession
+      - xref_ensembl
+      - cc_function
+      - cc_subcellular_location
+      - keyword
+      - protein_name
+    pin: x-uniprot-release header, retrieval date, query URL, and SHA-256
+    notes: The parser accepts documented lowercase aliases, but a canonical UniProt TSV is preferred.
+
+  - id: hgnc_complete_set
+    required: false
+    priority: identifier_extension
+    local_path: data/HGNC/hgnc_complete_set.txt
+    provider: HGNC
+    official_source: https://www.genenames.org/download/
+    expected_format: tab-separated complete HGNC set
+    pin: monthly or quarterly release date and SHA-256
+    notes: Used when rebuilding robust HGNC, symbol, Ensembl, Entrez, and UniProt mappings. The current focused code consumes the resulting mappings rather than parsing this file directly.
+
+generated_local_inputs:
+  - id: human_gem_gene_mapping
+    required: false
+    local_paths:
+      - cache/human-gem_gene_id_mapping.csv
+      - cache/hmrcore_gene_id_mapping.csv
+    expected_fields:
+      - raw_gene_id
+      - canonical_gene_id
+    generated_from:
+      - human_gem_genes
+      - hgnc_complete_set
+    notes: Optional fallback used by the HPA and UniProt providers; do not download as an opaque unversioned artifact.
+
+  - id: static_exchange_evidence
+    required: false
+    local_path: mediums/human-gem/exchange_evidence/human_gem_exchange_evidence_static.tsv
+    generated_by: scripts/build_exchange_evidence_registry.py
+    notes: Input to contextual ranking and agent inventory linking. It is intentionally excluded from this bundle.
+
+remote_agent_sources:
+  - id: pubmed
+    hardcopy_required: false
+    official_source: https://www.ncbi.nlm.nih.gov/books/NBK25501/
+    use: publication discovery and structured metadata through NCBI E-utilities
+    cache_policy: cache queries and records with PMID, retrieval date, request parameters, and payload hash
+
+  - id: europe_pmc
+    hardcopy_required: false
+    official_source: https://europepmc.org/RestfulWebService
+    use: open abstracts, full-text availability, citations, and publication metadata
+    cache_policy: store only content allowed by source terms and preserve PMCID/DOI provenance
+
+  - id: pubchem
+    hardcopy_required: false
+    official_source: https://pubchem.ncbi.nlm.nih.gov/docs/pug-rest
+    use: structure and identifier resolution when HMDB/ChEBI mappings are ambiguous
+
+  - id: crossref
+    hardcopy_required: false
+    official_source: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+    use: DOI metadata normalization
+
+  - id: uberon
+    hardcopy_required: false
+    optional_local_snapshot: data/ontologies/uberon.obo
+    official_source: https://obophenotype.github.io/uberon/
+    use: stable organ, tissue, and fluid context identifiers
+
+  - id: mondo
+    hardcopy_required: false
+    optional_local_snapshot: data/ontologies/mondo.obo
+    official_source: https://mondo.monarchinitiative.org/
+    use: disease and cancer context normalization
+
+  - id: cell_ontology
+    hardcopy_required: false
+    optional_local_snapshot: data/ontologies/cl.obo
+    official_source: https://obophenotype.github.io/cell-ontology/
+    use: cell-type context normalization

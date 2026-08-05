@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "snapshots": {
+    "human_gem_sbml": {
+      "local_path": "data/Human-GEM.xml",
+      "provider": "Human-GEM",
+      "release_or_commit": "635f533152dc5f7290ce04d12700eaa882273c3e",
+      "release_tag": "v2.0.0",
+      "source_url": "https://raw.githubusercontent.com/SysBioChalmers/Human-GEM/635f533152dc5f7290ce04d12700eaa882273c3e/model/Human-GEM.xml",
+      "license_or_terms_url": "https://github.com/SysBioChalmers/Human-GEM/blob/main/LICENSE",
+      "retrieval_date": "2026-08-05",
+      "byte_size": 43115559,
+      "sha256": "cc5a4383c6116b0c91f4db089cc640f29aec7e840249b573b74d3792c9ca4a7a"
+    },
+    "human_gem_metabolites": {
+      "local_path": "data/metabolites.tsv",
+      "provider": "Human-GEM",
+      "release_or_commit": "635f533152dc5f7290ce04d12700eaa882273c3e",
+      "release_tag": "v2.0.0",
+      "source_url": "https://raw.githubusercontent.com/SysBioChalmers/Human-GEM/635f533152dc5f7290ce04d12700eaa882273c3e/model/metabolites.tsv",
+      "license_or_terms_url": "https://github.com/SysBioChalmers/Human-GEM/blob/main/LICENSE",
+      "retrieval_date": "2026-08-05",
+      "byte_size": 674780,
+      "sha256": "9d58bb3a9cd217c47dc0d54ea9517b0a23e0603bbb60d5428551e0449af1eab3"
+    },
+    "human_gem_reactions": {
+      "local_path": "data/reactions.tsv",
+      "provider": "Human-GEM",
+      "release_or_commit": "635f533152dc5f7290ce04d12700eaa882273c3e",
+      "release_tag": "v2.0.0",
+      "source_url": "https://raw.githubusercontent.com/SysBioChalmers/Human-GEM/635f533152dc5f7290ce04d12700eaa882273c3e/model/reactions.tsv",
+      "license_or_terms_url": "https://github.com/SysBioChalmers/Human-GEM/blob/main/LICENSE",
+      "retrieval_date": "2026-08-05",
+      "byte_size": 886012,
+      "sha256": "1436dd90e959714366270a9904fd6a5108044a2f7f1d7f8360bf7a195fc9e28f"
+    },
+    "human_gem_genes": {
+      "local_path": "data/genes.tsv",
+      "provider": "Human-GEM",
+      "release_or_commit": "635f533152dc5f7290ce04d12700eaa882273c3e",
+      "release_tag": "v2.0.0",
+      "source_url": "https://raw.githubusercontent.com/SysBioChalmers/Human-GEM/635f533152dc5f7290ce04d12700eaa882273c3e/model/genes.tsv",
+      "license_or_terms_url": "https://github.com/SysBioChalmers/Human-GEM/blob/main/LICENSE",
+      "retrieval_date": "2026-08-05",
+      "byte_size": 1132077,
+      "sha256": "2a6058a157b3b9f3c958ba753e71d7a702d2716742972741d2ef36535ae9dff6"
+    },
+    "hmdb_full_metabolome": {
+      "local_path": "data/metabolites/hmdb_metabolites/hmdb_metabolites.xml",
+      "provider": "Human Metabolome Database",
+      "release_or_commit": "user-supplied export; internal record timestamp 2021-10-23",
+      "source_url": "https://www.hmdb.ca/downloads",
+      "license_or_terms_url": "https://www.hmdb.ca/about#cite",
+      "acquisition": "supplied by the user under HMDB terms; not redistributable in this repository",
+      "retrieval_date": "2026-08-05",
+      "byte_size": 6486862079,
+      "sha256": "2d96289d744577aa12c352979e765e5559f97845e7f6fa2f8a138b1a8d0b6230",
+      "record_count": 217920,
+      "redistribute": false
+    }
+  },
+  "notes": {
+    "human_gem_structure_mapping": "modelCuration/metabolites_SMILES_Inchi.tsv returns 404 at tag v2.0.0; InChI comes from the SBML annotations instead."
+  }
+}
