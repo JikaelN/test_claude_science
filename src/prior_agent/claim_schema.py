@@ -418,10 +418,27 @@ def to_evidence_v2_frame(rich: pd.DataFrame) -> pd.DataFrame:
     out["direction"] = rich.get("direction", "both")
     out["evidence_axis"] = rich.get("evidence_axis", "")
     out["claim_type"] = rich.get("claim_type", "")
-    out["status"] = rich.get("status", "")
-    out["polarity"] = rich.get("polarity", "unknown")
-    out["strength"] = pd.to_numeric(rich.get("strength", 0.0), errors="coerce").fillna(0.0)
-    out["confidence"] = pd.to_numeric(rich.get("confidence", 0.0), errors="coerce").fillna(0.0)
+    status = rich.get("status", "").astype(str)
+    polarity = rich.get("polarity", "unknown").astype(str)
+    # The vendored scorer enforces a strict pairing: observed_positive<->supports,
+    # observed_negative<->contradicts, and any other status carries neither.
+    # A non-directional observation (a descriptor such as molecular weight, or a
+    # presence fact with polarity 'unknown') is real evidence but not source/sink
+    # SUPPORT, so we down-map its status to 'not_applicable' for scoring while the
+    # rich store keeps the true observed_positive. This preserves the scorer's
+    # invariant without inventing a directional polarity the claim never had.
+    directional = polarity.isin(["supports", "contradicts"])
+    scorer_status = status.where(directional, other="not_applicable")
+    scorer_polarity = polarity.where(
+        directional & status.isin(["observed_positive", "observed_negative"]),
+        other="not_applicable",
+    )
+    out["status"] = scorer_status
+    out["polarity"] = scorer_polarity
+    strength = pd.to_numeric(rich.get("strength", 0.0), errors="coerce").fillna(0.0)
+    confidence = pd.to_numeric(rich.get("confidence", 0.0), errors="coerce").fillna(0.0)
+    out["strength"] = strength.where(directional, other=0.0)
+    out["confidence"] = confidence.where(directional, other=0.0)
     out["provider"] = rich.get("source_provider", "")
     out["provider_version"] = rich.get("provider_version", "")
     out["source_identifier"] = rich.get("source_record_id", "")

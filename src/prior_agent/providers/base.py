@@ -17,6 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -50,7 +51,9 @@ class MetaboliteTask:
         text = str(value).strip()
         if not text or text.lower() == "nan":
             return ()
-        return tuple(part.strip() for part in text.split(";") if part.strip())
+        # Human-GEM list cells use ';' in most columns but '|' for gene ids.
+        parts = re.split(r"[;|]", text)
+        return tuple(part.strip() for part in parts if part.strip())
 
     @classmethod
     def from_worklist_row(cls, row: Mapping[str, Any]) -> "MetaboliteTask":
