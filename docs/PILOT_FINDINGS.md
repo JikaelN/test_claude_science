@@ -12,11 +12,15 @@ recommended path from here to all 4,165 canonical Human-GEM metabolites.
    deterministic layer scores it" separation is real in code, not just in the
    document.
 
-2. **The benchmark's coarse biology is recovered.** Circulating nutrients
+2. **The benchmark's coarse biology is mostly recovered.** Circulating nutrients
    (glucose, amino acids, choline, pyruvate) rank at the top of the source
-   prior; intracellular currency metabolites, cofactors, toxins, and ambiguous
-   lipid pools rank at the bottom. Healthy-blood mean selection prior 0.246 vs
-   0.007–0.017 for the other strata.
+   prior; most intracellular currency metabolites, cofactors, toxins, and
+   ambiguous lipid pools rank at the bottom. Healthy-blood mean selection prior
+   0.246 vs 0.007–0.017 for the other strata. **The exception is ATP**, an
+   expected-low currency metabolite that scores highest of all 60 — a false
+   positive traced to HMDB's abundant (largely intracellular) ATP concentration
+   records and the absence of an intracellular-vs-extracellular penalty. It is
+   the headline calibration defect, detailed in the coverage-gaps table below.
 
 3. **Every anti-leak invariant held on real data.** Missingness never became a
    zero score; concentration units were preserved verbatim; disease evidence
@@ -44,6 +48,7 @@ recommended path from here to all 4,165 canonical Human-GEM metabolites.
 | PubChem CID unresolved | 9/60 | pools, generic classes, and one metal | expected — these are `ambiguous`/`unmapped` by design |
 | Not in static evidence snapshot | 6/60 | acyl-CoA candidates without native exchanges | evidence-added candidate path (plan Section 9 tier 3) |
 | High-vs-medium calibration | — | directness factors are uncalibrated starting values | fit against this reviewed benchmark (see below) |
+| ATP false positive | 1 compound | HMDB has abundant ATP concentration records; scorer rewards measured presence without an intracellular-vs-extracellular penalty | add a context-specificity penalty for currency metabolites; calibrate on this benchmark |
 
 ## Two design findings from the literature agent
 

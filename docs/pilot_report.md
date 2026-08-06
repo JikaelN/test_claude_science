@@ -78,25 +78,38 @@ cleanly at the coarse level and imperfectly at the fine level:
 |---|---:|---:|
 | high (glucose, amino acids, …) | 0.254 | 0.761 |
 | medium | 0.323 | 0.795 |
-| low (ATP, NADH, cofactors, …) | 0.014 | 0.228 |
+| low (NADH, NADPH, CoA, malonyl-CoA, …) | 0.014 | 0.228 |
 
-The **low tier is cleanly suppressed** (0.014 vs 0.25–0.32) — intracellular
-currency metabolites, phosphorylated intermediates, and cofactors correctly rank
-far below circulating nutrients. Per-stratum means tell the same story: healthy-
-blood benchmark 0.246 vs blacklist toxins 0.015, ambiguous pools 0.017, and
-low-prior nutrients 0.007.
+The **low tier is suppressed at the median** (0.014 vs 0.25–0.32) —
+phosphorylated intermediates and cofactors (NADH, NADPH, CoA, PRPP,
+malonyl-CoA, glucose-6-phosphate) correctly rank far below circulating
+nutrients. Per-stratum means tell the same story: healthy-blood benchmark 0.246
+vs blacklist toxins 0.015, ambiguous pools 0.017, and low-prior nutrients 0.007.
 
-**But high vs medium is not yet calibrated** — the medium tier's median (0.32)
-sits marginally *above* the high tier's (0.25). This is expected and is the
-central message for the confidence work: the plan's Section-11 directness
-factors are starting values, uncalibrated until fit against a reviewed
-benchmark, and the pilot is exactly the benchmark needed to do that fitting. The
-scorer already tells plausible sources from implausible ones; the finer ordering
-needs calibration, not a redesign.
+**Two calibration problems the pilot exposes — this is the point of running it:**
 
-Top-ranked compounds (all healthy-blood benchmark): ATP 0.80, choline 0.75,
-pyruvate 0.75, uridine 0.74, glycine 0.68, glutamine 0.64 — chemically sensible
-circulating metabolites at the top.
+1. **High vs medium is inverted.** The medium tier's median (0.32) sits
+   marginally *above* the high tier's (0.25). The scorer separates plausible
+   sources from implausible ones but does not yet order the two "present" tiers
+   correctly.
+2. **ATP is a false positive.** ATP is an *expected*-low compound (intracellular
+   currency, a weak blood source) yet **scores highest of all 60** (source
+   probability 0.80, selection prior 0.74) — it is the single outlier dragging
+   against the low tier, whose other members all score ≤0.28. The cause is
+   direct: HMDB carries abundant quantitative ATP records, and the current
+   scorer rewards measured presence without penalising that ATP's measured
+   presence is largely intracellular rather than a circulating source pool.
+
+Both are miscalibrations of the plan's Section-11 directness and
+context-specificity weights, which are uncalibrated starting values. The pilot
+is exactly the reviewed benchmark needed to fit them — the fix is calibration
+(and an intracellular-vs-extracellular context penalty for currency metabolites
+like ATP), not a redesign of the pipeline.
+
+Top-scored healthy-blood-benchmark compounds: ATP 0.80 (the false positive
+above), choline 0.75, pyruvate 0.75, uridine 0.74, glycine 0.68, glutamine 0.64.
+Aside from ATP these are chemically sensible circulating metabolites; ATP's
+rank is the headline calibration defect to fix before scaling.
 
 ## 4. Semantics that held
 
