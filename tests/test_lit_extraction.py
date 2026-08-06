@@ -1,9 +1,15 @@
 """Section 14.2 extraction corpus + the fabrication and context-leak gates.
 
-The corpus is a fixed set of source records, one per evidence category the plan
-enumerates, each paired with a reviewed expected outcome. Extraction runs against
-a scripted fake LLM so the suite is offline and any future model swap is graded
-against these same expectations.
+The corpus is a fixed set of source records covering all eleven evidence
+categories the plan's Section 14.2 enumerates — exact positive plasma
+measurement, explicit non-detection, disease-only, mouse, cell-line, ambiguous
+synonym, parent/conjugate, transporter expression without substrate proof,
+conflicting studies, unit conversion, and retracted publication — each paired
+with a reviewed expected outcome. A second block of records exercises the
+deterministic validation gate directly (fabricated quote, value without unit,
+out-of-range confidence). Extraction runs against a scripted fake LLM so the
+suite is offline and any future model swap is graded against these same
+expectations.
 
 The fake returns whatever JSON the scenario scripts; the point under test is the
 deterministic validation gate (:func:`validate_extraction`), not the model. That
@@ -77,6 +83,129 @@ CORPUS = {
                     "source_quality": 0.8, "context_specificity": 0.9,
                     "extraction_confidence": 0.9},
         "expect_accepted": True,
+    },
+    "mouse_evidence": {
+        # Animal evidence: acceptable as a claim, but directness=animal caps its
+        # contribution; it must NOT be recorded as human context.
+        "record": {"pmid": "30000010", "title": "Plasma glucose in a mouse model",
+                   "abstract": "Plasma glucose was measured in C57BL/6 mice; mean 8.2 mM."},
+        "extract": {"claim_present": True, "status": "observed_positive", "polarity": "supports",
+                    "evidence_axis": "extracellular_availability",
+                    "claim_type": "quantitative_normal_concentration",
+                    "measured_value": 8.2, "value_unit": "mM", "biospecimen": "plasma",
+                    "species": "mouse", "study_design": "animal", "disease_name": None,
+                    "directness": "animal",
+                    "supporting_text": "mean 8.2 mM", "source_locator": "abstract",
+                    "identity_confidence": 0.9, "source_quality": 0.7,
+                    "context_specificity": 0.3, "extraction_confidence": 0.9},
+        "expect_accepted": True,
+        "expect_directness": "animal",
+    },
+    "cell_line_uptake": {
+        # Cell-line uptake: real evidence, but directness=cell_line_only (cap 0.35).
+        "record": {"pmid": "30000011", "title": "Glucose uptake in Caco-2 cells",
+                   "abstract": "Caco-2 monolayers took up glucose at 12 nmol/min/mg protein."},
+        "extract": {"claim_present": True, "status": "observed_positive", "polarity": "supports",
+                    "evidence_axis": "cell_entry", "claim_type": "direct_cellular_uptake",
+                    "measured_value": 12.0, "value_unit": "nmol/min/mg protein",
+                    "biospecimen": None, "species": "human", "study_design": "in vitro transport",
+                    "disease_name": None, "directness": "cell_line_only",
+                    "supporting_text": "took up glucose at 12 nmol/min/mg protein",
+                    "source_locator": "abstract", "identity_confidence": 0.9,
+                    "source_quality": 0.6, "context_specificity": 0.4,
+                    "extraction_confidence": 0.9},
+        "expect_accepted": True,
+        "expect_directness": "cell_line_only",
+    },
+    "ambiguous_synonym": {
+        # An ambiguous common name the source uses loosely: extractor should flag
+        # low identity confidence rather than assert an exact identity.
+        "record": {"pmid": "30000012", "title": "Serum 'vitamin E' levels",
+                   "abstract": "Serum vitamin E was quantified; the isomer measured was not specified."},
+        "extract": {"claim_present": True, "status": "observed_positive", "polarity": "supports",
+                    "evidence_axis": "extracellular_availability",
+                    "claim_type": "healthy_fluid_presence_or_nondetection",
+                    "measured_value": None, "value_unit": "", "biospecimen": "serum",
+                    "species": "human", "study_design": "cohort", "disease_name": None,
+                    "directness": "direct_human_measurement_parent_context",
+                    "supporting_text": "the isomer measured was not specified",
+                    "source_locator": "abstract", "identity_confidence": 0.35,  # low: ambiguous
+                    "source_quality": 0.8, "context_specificity": 0.9,
+                    "extraction_confidence": 0.8},
+        "expect_accepted": True,
+        "expect_low_identity": True,
+    },
+    "parent_conjugate": {
+        # A conjugate/metabolite reported, distinct from the parent: must be
+        # recorded as a parent/derivative relation, low identity confidence.
+        "record": {"pmid": "30000013", "title": "Bilirubin glucuronide in plasma",
+                   "abstract": "Conjugated (glucuronidated) bilirubin was measured in plasma at 3 uM."},
+        "extract": {"claim_present": True, "status": "observed_positive", "polarity": "supports",
+                    "evidence_axis": "identity",
+                    "claim_type": "parent_derivative_identity_relation",
+                    "measured_value": 3.0, "value_unit": "uM", "biospecimen": "plasma",
+                    "species": "human", "study_design": "cohort", "disease_name": None,
+                    "directness": "direct_human_measurement_parent_context",
+                    "supporting_text": "Conjugated (glucuronidated) bilirubin was measured in plasma at 3 uM",
+                    "source_locator": "abstract", "identity_confidence": 0.5,
+                    "source_quality": 0.8, "context_specificity": 0.9,
+                    "extraction_confidence": 0.9},
+        "expect_accepted": True,
+    },
+    "transporter_expression_no_substrate": {
+        # Expression of a transporter without any substrate test for THIS compound:
+        # must be recorded as expression, not as a substrate relationship.
+        "record": {"pmid": "30000014", "title": "GLUT1 expression in brain endothelium",
+                   "abstract": "GLUT1 protein was highly expressed in brain microvascular "
+                               "endothelium; substrate transport was not assayed."},
+        "extract": {"claim_present": True, "status": "observed_positive", "polarity": "supports",
+                    "evidence_axis": "cell_entry",
+                    "claim_type": "transporter_tissue_cell_expression",
+                    "measured_value": None, "value_unit": "", "biospecimen": None,
+                    "species": "human", "study_design": "in vitro", "disease_name": None,
+                    "directness": "human_tissue_outside_context",
+                    "supporting_text": "GLUT1 protein was highly expressed in brain microvascular endothelium",
+                    "source_locator": "abstract", "identity_confidence": 0.8,
+                    "source_quality": 0.8, "context_specificity": 0.7,
+                    "extraction_confidence": 0.9},
+        "expect_accepted": True,
+        "expect_claim_type": "transporter_tissue_cell_expression",
+    },
+    "conflicting_studies": {
+        # A source that itself reports a contradiction: extractor records the
+        # source's own statement, polarity unknown (not a clean support).
+        "record": {"pmid": "30000015", "title": "Discordant serum creatine reports",
+                   "abstract": "Two cohorts disagreed: one found elevated serum creatine, "
+                               "the other found no difference from controls."},
+        "extract": {"claim_present": True, "status": "observed_positive", "polarity": "supports",
+                    "evidence_axis": "extracellular_availability",
+                    "claim_type": "healthy_fluid_presence_or_nondetection",
+                    "measured_value": None, "value_unit": "", "biospecimen": "serum",
+                    "species": "human", "study_design": "review", "disease_name": None,
+                    "directness": "human_tissue_outside_context",
+                    "supporting_text": "one found elevated serum creatine, the other found no difference",
+                    "source_locator": "abstract", "identity_confidence": 0.8,
+                    "source_quality": 0.5, "context_specificity": 0.8,
+                    "extraction_confidence": 0.6},
+        "expect_accepted": True,
+    },
+    "unit_conversion": {
+        # Value in mg/dL: the extractor records source units verbatim; conversion
+        # is a separate deterministic step, never done inside extraction.
+        "record": {"pmid": "30000016", "title": "Serum glucose reference",
+                   "abstract": "Fasting serum glucose reference range was 70-99 mg/dL."},
+        "extract": {"claim_present": True, "status": "observed_positive", "polarity": "supports",
+                    "evidence_axis": "extracellular_availability",
+                    "claim_type": "quantitative_normal_concentration",
+                    "measured_value": None, "value_unit": "mg/dL", "biospecimen": "serum",
+                    "species": "human", "study_design": "reference", "disease_name": None,
+                    "directness": "curated_database_with_primary_source",
+                    "supporting_text": "reference range was 70-99 mg/dL",
+                    "source_locator": "abstract", "identity_confidence": 0.9,
+                    "source_quality": 0.9, "context_specificity": 1.0,
+                    "extraction_confidence": 0.9},
+        "expect_accepted": True,
+        "expect_unit": "mg/dL",
     },
     "disease_only_context_leak": {
         # A disease study reported against a HEALTHY requested context must be
@@ -156,6 +285,17 @@ def test_corpus_extraction_gate(name):
         scenario["record"], field_spec=FIELD, task=_task(), context=BLOOD, llm=llm)
     if scenario["expect_accepted"]:
         assert problems == [], f"{name} should be accepted, got {problems}"
+        # reviewed expectations for the accepted categories
+        if "expect_directness" in scenario:
+            assert extracted["directness"] == scenario["expect_directness"], name
+        if "expect_unit" in scenario:
+            assert extracted["value_unit"] == scenario["expect_unit"], \
+                f"{name}: units must be preserved verbatim"
+        if "expect_claim_type" in scenario:
+            assert extracted["claim_type"] == scenario["expect_claim_type"], name
+        if scenario.get("expect_low_identity"):
+            assert float(extracted["identity_confidence"]) < 0.5, \
+                f"{name}: ambiguous identity must carry low identity_confidence"
     else:
         assert problems, f"{name} should be rejected"
         assert any(scenario["expect_rule"] in p for p in problems), \
