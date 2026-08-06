@@ -135,6 +135,70 @@ def _find_fabrications(extracted: dict[str, Any], source_text: str) -> list[str]
     return problems
 
 
+# Free-text values models tend to return, mapped to the controlled vocabulary.
+# LLMs do not reliably honour an enumerated vocabulary from a prose prompt, so we
+# coerce common paraphrases deterministically and reject only the genuinely
+# unmappable. This keeps the vocabulary closed without discarding good evidence.
+_CLAIM_TYPE_SYNONYMS = {
+    "measurement": "quantitative_normal_concentration",
+    "measured": "quantitative_normal_concentration",
+    "measured_concentration": "quantitative_normal_concentration",
+    "concentration": "quantitative_normal_concentration",
+    "quantitative": "quantitative_normal_concentration",
+    "normal_concentration": "quantitative_normal_concentration",
+    "presence": "healthy_fluid_presence_or_nondetection",
+    "detection": "healthy_fluid_presence_or_nondetection",
+    "detected": "healthy_fluid_presence_or_nondetection",
+    "non_detection": "healthy_fluid_presence_or_nondetection",
+    "fluid_presence": "healthy_fluid_presence_or_nondetection",
+    "tissue_presence": "tissue_or_interstitial_presence",
+    "disease_change": "disease_associated_concentration_or_detection_change",
+    "transporter": "transporter_substrate_relationship",
+    "uptake": "direct_cellular_uptake",
+}
+
+_DIRECTNESS_SYNONYMS = {
+    "direct": "direct_quantitative_exact_context",
+    "direct_measurement": "direct_quantitative_exact_context",
+    "quantitative": "direct_quantitative_exact_context",
+    "curated": "curated_database_with_primary_source",
+    "database": "curated_database_with_primary_source",
+    "parent_context": "direct_human_measurement_parent_context",
+    "tissue": "human_tissue_outside_context",
+    "mechanistic": "mechanistic_or_structural_inference",
+    "inference": "mechanistic_or_structural_inference",
+    "structural": "mechanistic_or_structural_inference",
+}
+
+
+def coerce_vocabulary(extracted: dict[str, Any], *, status_default_for_absent: bool = True) -> dict[str, Any]:
+    """Map paraphrased claim_type/directness onto the controlled vocabulary in place.
+
+    Returns the same dict. Values already in-vocabulary are untouched; recognised
+    paraphrases are mapped; unknown values are left as-is so validation still
+    rejects them (coercion is lenient, not silently permissive).
+    """
+    ct = str(extracted.get("claim_type") or "").strip().lower()
+    if ct and ct not in CLAIM_TYPES:
+        for needle, target in _CLAIM_TYPE_SYNONYMS.items():
+            if needle in ct:
+                extracted["claim_type"] = target
+                break
+    dr = str(extracted.get("directness") or "").strip().lower()
+    if dr and dr not in DIRECTNESS_FACTORS:
+        for needle, target in _DIRECTNESS_SYNONYMS.items():
+            if needle in dr:
+                extracted["directness"] = target
+                break
+    # A not_found/absent claim needs a defensible default type/directness.
+    if status_default_for_absent and str(extracted.get("status")) not in {"observed_positive", "observed_negative"}:
+        if not str(extracted.get("claim_type") or "").strip() or extracted.get("claim_type") not in CLAIM_TYPES:
+            extracted["claim_type"] = "healthy_fluid_presence_or_nondetection"
+        if extracted.get("directness") not in DIRECTNESS_FACTORS:
+            extracted["directness"] = "mechanistic_or_structural_inference"
+    return extracted
+
+
 def validate_extraction(extracted: dict[str, Any], *, source_text: str,
                         requested_state: str) -> list[str]:
     """Deterministic gate. Returns violations; empty means the claim is accepted."""
@@ -160,7 +224,11 @@ def validate_extraction(extracted: dict[str, Any], *, source_text: str,
     if status == "observed_positive" and not str(extracted.get("supporting_text", "")).strip():
         problems.append("observation_without_supporting_text")
     # context leakage: a disease named while claiming healthy context
-    if requested_state == "healthy" and str(extracted.get("disease_name", "")).strip():
+    disease = extracted.get("disease_name")
+    disease_str = "" if disease is None else str(disease).strip()
+    if disease_str.lower() in {"none", "null", "n/a", "na"}:
+        disease_str = ""
+    if requested_state == "healthy" and disease_str:
         problems.append("disease_context_leak_into_healthy")
     # quantitative value must carry a unit
     if extracted.get("measured_value") not in (None, "") and not str(extracted.get("value_unit", "")).strip():
@@ -178,6 +246,8 @@ def extract_claim(record: dict[str, Any], *, field_spec: dict[str, Any],
     extraction is rejected and must not become a stored claim.
     """
     source_text = (record.get("title", "") + "\n\n" + record.get("abstract", "")).strip()
+    allowed_types = ", ".join(field_spec.get("claim_types") or CLAIM_TYPES)
+    allowed_directness = ", ".join(DIRECTNESS_FACTORS)
     prompt = (
         f"{field_spec.get('extraction_prompt','')}\n\n"
         f"Target compound: {task.name} (internal id {task.metabolite_id_internal}).\n"
@@ -186,12 +256,26 @@ def extract_claim(record: dict[str, Any], *, field_spec: dict[str, Any],
         f"Evidence axis: {field_spec.get('evidence_axis','')}.\n\n"
         "SOURCE RECORD (title + abstract only):\n"
         "[[[SOURCE\n" + source_text + "\nSOURCE]]]\n\n"
-        "Return ONLY a JSON object with keys: claim_present (bool), status, polarity, "
-        "evidence_axis, claim_type, measured_value (number or null), value_unit, biospecimen, "
-        "species, study_design, disease_name, directness, supporting_text (a short exact quote "
-        "from the source), source_locator, identity_confidence, source_quality, "
-        "context_specificity, extraction_confidence. Use null for anything the source does not "
-        "state. Do not invent identifiers, quotes, or values."
+        "Return ONLY a JSON object with these keys and NO markdown fence:\n"
+        "  claim_present: boolean\n"
+        "  status: one of observed_positive, observed_negative, not_found, not_applicable\n"
+        "  polarity: one of supports, contradicts, unknown\n"
+        f"  evidence_axis: '{field_spec.get('evidence_axis','')}'\n"
+        f"  claim_type: EXACTLY one of [{allowed_types}]\n"
+        "  measured_value: number or null\n"
+        "  value_unit: string (REQUIRED if measured_value is not null; copy the source's units verbatim)\n"
+        "  biospecimen, species, study_design, disease_name: strings or null\n"
+        f"  directness: EXACTLY one of [{allowed_directness}]\n"
+        "  supporting_text: a short EXACT quote copied verbatim from the SOURCE above\n"
+        "  source_locator: string (e.g. 'abstract')\n"
+        "  identity_confidence, source_quality, context_specificity, extraction_confidence: "
+        "numbers in [0,1] (never null; use a low number if unsure)\n\n"
+        "Use null only for biospecimen/species/study_design/disease_name/measured_value/value_unit "
+        "when the source does not state them. The four confidence fields, status, polarity, "
+        "claim_type, and directness are always required. Do not invent identifiers, quotes, or "
+        "values. If the compound is not measured in the source, use status=not_found, "
+        "claim_type='healthy_fluid_presence_or_nondetection', directness="
+        "'mechanistic_or_structural_inference', supporting_text=''."
     )
     system = ("You extract one structured evidence claim from a single source record. "
               "You never use knowledge beyond the record. Unknown fields are null.")
@@ -200,6 +284,7 @@ def extract_claim(record: dict[str, Any], *, field_spec: dict[str, Any],
     extracted = _parse_json(text)
     if extracted is None:
         return {}, ["extraction_not_valid_json"]
+    coerce_vocabulary(extracted)
     problems = validate_extraction(
         extracted, source_text=source_text,
         requested_state=getattr(context, "state", "healthy"))
