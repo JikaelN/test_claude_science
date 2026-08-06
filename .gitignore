@@ -8,6 +8,7 @@ __pycache__/
 # metadata/snapshot_manifest.json (see docs/database_requirements.yaml).
 # HMDB in particular is redistribution-restricted.
 data/
+data
 cache/
 results/
 

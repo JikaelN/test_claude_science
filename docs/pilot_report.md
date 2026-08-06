@@ -42,7 +42,7 @@ static exchange-evidence snapshot). **Review queue:** 1,648 claims flagged.
 | hpa_expression | 60 | all `not_applicable` in a blood context (see §4) |
 | metabolomics_workbench / RefMet | 60 | analyte-name standardisation |
 
-![Per-field coverage, provider contribution, and calibration](../results/pilot_coverage.png)
+![Per-field coverage, provider contribution, and calibration](figures/pilot_coverage.png)
 
 ## 2. Per-field coverage
 
@@ -61,7 +61,7 @@ Fraction of the 60 compounds with at least one *observed* claim on each field:
 | exogenous type | 38 % | ChEBI role ancestry |
 | transporter expression | 0 % | `not_applicable` in blood by design (§4) |
 
-![Best evidence state per compound, per field](../results/pilot_missingness.png)
+![Best evidence state per compound, per field](figures/pilot_missingness.png)
 
 The missingness figure collapses to one representative state per compound per
 field (best available wins). The two short bars — normal concentration (50 %)
