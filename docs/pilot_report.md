@@ -18,6 +18,15 @@ the five Section-17 strata (40 healthy-blood benchmark, 8 blacklist drugs/toxins
 nutrients). Each provider reads a pinned response cache; the literature agent is
 invoked separately and only for axes the deterministic layer leaves unresolved.
 
+**On the cohort size (60, not 50):** the plan's Section 17 sketches "50
+compounds" as *30 benchmark + low-prior + blacklist + 5 lipid + 5 evidence-added*.
+That "30" was the plan's estimate of the healthy-blood benchmark; the vendored
+`HEALTHY_BLOOD_BENCHMARK` actually holds **40** compounds (10 high / 15 medium /
+15 low). Using the real benchmark plus the other four strata as specified gives
+40 + 2 + 8 + 5 + 5 = 60. The cohort is therefore the plan's five strata applied
+to the real benchmark, not a departure from it; the discrepancy and its cause
+are recorded in `config/pilot_cohort_provenance.json`.
+
 **Claims emitted:** 6,519 (0 validation problems). **Scored through the vendored
 evidence-v2 aggregator:** 54/60 compounds (the 6 unscored have no row in the
 static exchange-evidence snapshot). **Review queue:** 1,648 claims flagged.
@@ -115,10 +124,17 @@ Six real PubMed abstracts (gamma-tocopherol, citrulline, choline) were run
 through the full extraction → verification → validation path with the platform
 reasoning model. Result: **3 accepted, 3 rejected by the fabrication guard.**
 
-The rejections are the guard working as designed: the model paraphrased the
+The three accepted claims are not equal, and the distinction matters. Only
+**one** — choline, PMID 41905546 — is a substantive positive extraction: it
+carried a real component-wise confidence of 0.276 and passed the second-pass
+verifier. The other two (citrulline 42079629, choline 42314769) are `not_found`
+records that carry zero support and were normalised through the coercion layer's
+default for absent claims; they add nothing to any prior. So the coercion layer's
+paraphrase-mapping logic is genuinely exercised on the one positive case, while
+the two `not_found` passes are just the absent-claim default working. The three
+rejections are the guard working as designed: the model paraphrased the
 supporting quote rather than copying it verbatim, so `supporting_text_not_in_
-source` fired. One accepted claim (choline, PMID 41905546) carried a real
-component-wise confidence of 0.276 and passed the second-pass verifier.
+source` fired.
 
 Two findings for the design (see PILOT_FINDINGS.md): the reasoning model does
 **not** honour an enumerated `claim_type` vocabulary from a prose prompt — a

@@ -23,7 +23,8 @@ evidence-v2 aggregator. See [`docs/pilot_report.md`](docs/pilot_report.md) and
 
 ```
 config/
-  fields.yaml               # the field specification: 10 fields × 19 providers
+  fields.yaml               # field spec: 10 fields; 19 providers in the registry
+                            #   (18 wired into field chains + llm_knowledge)
   pilot_cohort.tsv          # the 60-compound Section-17 cohort
 src/
   mediums/ gem/ forward/    # vendored RYC core (imports unchanged)
