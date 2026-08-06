@@ -24,3 +24,5 @@ registry/raw/
 registry/cache/
 registry/processed/
 registry/review/
+registry/metadata/
+registry/scored_evidence_v2.parquet
