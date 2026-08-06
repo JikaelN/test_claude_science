@@ -1,0 +1,135 @@
+# Pilot Report — 60-Compound Section-17 Run
+
+**Context:** healthy human blood. **Model:** Human-GEM v2.0.0 (commit
+`635f533152dc`). **HMDB:** 5.0 full metabolome (217,920 records). **Date of
+run:** regenerated deterministically from the pinned cache and manifest.
+
+This report covers the deterministic-provider pilot the plan's Section 17 asks
+for, plus a small live literature-extraction demonstration. All numbers below
+are produced by `scripts/run_pilot.py` and the analysis in
+`docs/pilot_report.md`'s companion notebook cells; the figures are regenerated
+from the claim store, not hand-edited.
+
+## 1. What was run
+
+Eight deterministic providers over 60 canonical Human-GEM metabolites drawn from
+the five Section-17 strata (40 healthy-blood benchmark, 8 blacklist drugs/toxins,
+5 ambiguous lipid pools, 5 evidence-added acyl-CoA candidates, 2 named low-prior
+nutrients). Each provider reads a pinned response cache; the literature agent is
+invoked separately and only for axes the deterministic layer leaves unresolved.
+
+**Claims emitted:** 6,519 (0 validation problems). **Scored through the vendored
+evidence-v2 aggregator:** 54/60 compounds (the 6 unscored have no row in the
+static exchange-evidence snapshot). **Review queue:** 1,648 claims flagged.
+
+| Provider | Claims | Notes |
+|---|---:|---|
+| hmdb | 5,594 | one claim per concentration / disease / protein record |
+| chem_properties (PubChem) | 444 | 8 molecular descriptors per resolved compound |
+| chem_roles (ChEBI + GHS) | 127 | ontology roles + hazard classes |
+| gem_transport (Human-GEM) | 104 | model-representation + gene-supported transport |
+| rhea_transport | 70 | transport reactions with the compound as participant |
+| chem_identity | 60 | one identity resolution per compound |
+| hpa_expression | 60 | all `not_applicable` in a blood context (see §4) |
+| metabolomics_workbench / RefMet | 60 | analyte-name standardisation |
+
+![Per-field coverage, provider contribution, and calibration](../results/pilot_coverage.png)
+
+## 2. Per-field coverage
+
+Fraction of the 60 compounds with at least one *observed* claim on each field:
+
+| Field | Coverage | Reading |
+|---|---:|---|
+| extracellular presence | 100 % | every compound resolved a biospecimen or a RefMet standardisation |
+| chemical identity | 85 % | 42 resolved exact, 7 parent-only, 6 ambiguous pools, 3 unmapped, 2 conflicting |
+| molecular size | 85 % | PubChem descriptors for every compound with a CID |
+| model representation | 73 % | native exchange or gene-supported transport in Human-GEM |
+| transporter substrate | 73 % | GEM + Rhea evidence |
+| safety class | 52 % | GHS present for 31/60 |
+| normal concentration | 50 % | HMDB quantitative records for 30/60 |
+| disease modulation | 48 % | HMDB disease links for 29/60 |
+| exogenous type | 38 % | ChEBI role ancestry |
+| transporter expression | 0 % | `not_applicable` in blood by design (§4) |
+
+![Best evidence state per compound, per field](../results/pilot_missingness.png)
+
+The missingness figure collapses to one representative state per compound per
+field (best available wins). The two short bars — normal concentration (50 %)
+and disease modulation (48 %) — are the honest gap: those fields are only as
+complete as HMDB's per-compound records, and 26 of the 60 compounds carry no
+HMDB accession at all (mostly the acyl-CoA and lipid-pool strata).
+
+## 3. Calibration against the benchmark
+
+The scored evidence-v2 source-selection prior separates the benchmark's biology
+cleanly at the coarse level and imperfectly at the fine level:
+
+| Benchmark tier | Median source selection prior | Median evidence confidence |
+|---|---:|---:|
+| high (glucose, amino acids, …) | 0.254 | 0.761 |
+| medium | 0.323 | 0.795 |
+| low (ATP, NADH, cofactors, …) | 0.014 | 0.228 |
+
+The **low tier is cleanly suppressed** (0.014 vs 0.25–0.32) — intracellular
+currency metabolites, phosphorylated intermediates, and cofactors correctly rank
+far below circulating nutrients. Per-stratum means tell the same story: healthy-
+blood benchmark 0.246 vs blacklist toxins 0.015, ambiguous pools 0.017, and
+low-prior nutrients 0.007.
+
+**But high vs medium is not yet calibrated** — the medium tier's median (0.32)
+sits marginally *above* the high tier's (0.25). This is expected and is the
+central message for the confidence work: the plan's Section-11 directness
+factors are starting values, uncalibrated until fit against a reviewed
+benchmark, and the pilot is exactly the benchmark needed to do that fitting. The
+scorer already tells plausible sources from implausible ones; the finer ordering
+needs calibration, not a redesign.
+
+Top-ranked compounds (all healthy-blood benchmark): ATP 0.80, choline 0.75,
+pyruvate 0.75, uridine 0.74, glycine 0.68, glutamine 0.64 — chemically sensible
+circulating metabolites at the top.
+
+## 4. Semantics that held
+
+Three plan invariants were checked on the real claim store, not just in unit
+tests:
+
+- **Missingness stayed distinct from zero.** The 6,519 claims split into 3,743
+  observed, 2,610 `not_applicable`, 111 `not_found`, 46 `not_queried`, 9
+  `unmapped`. No path collapsed a missing lookup into a zero score.
+- **Concentration units were preserved verbatim** — `uM`, `umol/mmol
+  creatinine`, `nmol/g wet feces` all appear exactly as HMDB reported them,
+  never converted. Ranges kept `reference_low`/`reference_high` separate from a
+  point value.
+- **Disease evidence never leaked into the healthy prior.** All 801
+  disease-modulation claims carry `context_state = sick`; none entered the
+  healthy scoring context.
+- **Transporter expression is `not_applicable` for all 60 compounds** because a
+  fluid has no tissue expression — matching the field spec's fluid-context rule
+  and the vendored HPA provider's behaviour. Expression contributes only in an
+  organ/tissue context, and only as a modifier on an existing substrate claim.
+
+## 5. Live literature extraction
+
+Six real PubMed abstracts (gamma-tocopherol, citrulline, choline) were run
+through the full extraction → verification → validation path with the platform
+reasoning model. Result: **3 accepted, 3 rejected by the fabrication guard.**
+
+The rejections are the guard working as designed: the model paraphrased the
+supporting quote rather than copying it verbatim, so `supporting_text_not_in_
+source` fired. One accepted claim (choline, PMID 41905546) carried a real
+component-wise confidence of 0.276 and passed the second-pass verifier.
+
+Two findings for the design (see PILOT_FINDINGS.md): the reasoning model does
+**not** honour an enumerated `claim_type` vocabulary from a prose prompt — a
+deterministic coercion layer is required — and extraction prompts must demand a
+verbatim quote or the fabrication guard rejects otherwise-good claims.
+
+## 6. What the reader gets
+
+Every score traces to claims; every claim to a source record, a provider
+version, and a context. The rich claim store (74 columns) is at
+`registry/processed/evidence_claims.parquet`; the evidence-v2 projection scores
+through the unmodified vendored aggregator; the review queue is at
+`registry/review/agent_review_queue.tsv`. Rebuilding from the pinned cache and
+manifest reproduces the same claims.

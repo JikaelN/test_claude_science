@@ -26,7 +26,7 @@ import pytest
 from mediums.evidence_claims import EvidenceContext
 from prior_agent.providers.base import MetaboliteTask
 from prior_agent.providers.literature import (
-    LiteratureRetrieval, extract_claim, validate_extraction, extracted_to_claim,
+    LiteratureRetrieval, extract_claim, extracted_to_claim,
 )
 
 

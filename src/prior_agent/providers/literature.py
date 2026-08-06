@@ -32,7 +32,7 @@ from prior_agent.claim_schema import (
     DIRECTNESS_FACTORS,
     RichClaim,
 )
-from prior_agent.providers.base import EvidenceProvider, MetaboliteTask, ResponseCache
+from prior_agent.providers.base import MetaboliteTask, ResponseCache
 
 LlmCall = Callable[..., Any]
 
@@ -204,7 +204,6 @@ def validate_extraction(extracted: dict[str, Any], *, source_text: str,
     """Deterministic gate. Returns violations; empty means the claim is accepted."""
     problems: list[str] = []
     status = str(extracted.get("status", ""))
-    axis = str(extracted.get("evidence_axis", ""))
     ctype = str(extracted.get("claim_type", ""))
 
     if ctype and ctype not in CLAIM_TYPES:

@@ -21,7 +21,6 @@ dependencies = [
   "pyarrow>=15",
   "pyyaml>=6",
   "jsonschema>=4.21",
-  "requests>=2.31",
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,13 @@
+cobra==0.31.1
+numpy==2.5.1
+pandas==2.3.3
+python-libsbml==5.20.5
+swiglpk==5.0.13
+scipy==1.18.0
+pyarrow==25.0.0
+PyYAML==6.0.3
+jsonschema==4.26.0
+pytest==8.4.2
+ruff==0.11.13
+matplotlib==3.11.1
+seaborn==0.13.2
